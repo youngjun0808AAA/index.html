@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>고급 수식 변환기 (LaTeX to HWP/MathML)</title>
+    <!-- KaTeX CSS & JS Load -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: #f0f2f5;
+            color: #1c1e21;
+            line-height: 1.5;
+            padding: 40px 20px;
+        }
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            background: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+            overflow: hidden;
+        }
+        .header {
+            padding: 24px 32px;
+            border-bottom: 1px solid #e4e6eb;
+            background: #ffffff;
+        }
+        .header h1 { font-size: 1.5rem; color: #1c1e21; }
+        
+        .main-content {
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+            padding: 32px;
+        }
+        
+        /* 렌더링 프리뷰 영역 */
+        .preview-box {
+            min-height: 80px;
+            padding: 20px;
+            background-color: #f8f9fa;
+            border: 1px solid #ced4da;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.25rem;
+            overflow-x: auto;
+        }
+
+        .editor-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+        }
+        .input-group { display: flex; flex-direction: column; gap: 8px; }
+        .input-group label { font-weight: 600; font-size: 0.95rem; color: #495057; }
+        
+        textarea {
+            width: 100%;
+            height: 200px;
+            padding: 16px;
+            border: 1px solid #ced4da;
+            border-radius: 8px;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 1rem;
+            resize: vertical;
+            background-color: #ffffff;
+        }
+        textarea:focus {
+            outline: none;
+            border-color: #0064d2;
+            box-shadow: 0 0 0 3px rgba(0, 100, 210, 0.15);
+        }
+
+        .controls {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            margin-top: 16px;
+            padding: 16px;
+            background-color: #f8f9fa;
+            border-radius: 8px;
+            border: 1px solid #e4e6eb;
+        }
+        select {
+            padding: 10px 16px;
+            border: 1px solid #ced4da;
+            border-radius: 6px;
+            font-size: 1rem;
+            min-width: 200px;
+        }
+        button {
+            padding: 10px 24px;
+            border: none;
+            border-radius: 6px;
+            font-weight: 600;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        .btn-primary { background-color: #0064d2; color: #fff; }
+        .btn-primary:hover { background-color: #0052a3; }
+        .btn-success { background-color: #2b8a3e; color: #fff; display: flex; gap: 8px; align-items: center; justify-content: center; width: 100%; margin-top: 16px;}
+        .btn-success:hover { background-color: #237032; }
+
+        .instruction {
+            font-size: 0.85rem;
+            color: #636e72;
+            margin-top: 8px;
+            background: #e9ecef;
+            padding: 12px;
+            border-radius: 6px;
+            display: none;
+        }
+
+        @media (max-width: 768px) {
+            .editor-grid { grid-template-columns: 1fr; }
+            .controls { flex-direction: column; align-items: stretch; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h1>고급 수식 변환기 (Standalone)</h1>
+    </div>
+
+    <div class="main-content">
+        <div class="input-group">
+            <label>실시간 수식 렌더링 미리보기</label>
+            <div id="previewBox" class="preview-box">
+                <span style="color: #adb5bd; font-size: 1rem;">LaTeX 수식을 입력하면 렌더링됩니다.</span>
+            </div>
+        </div>
+
+        <div class="editor-grid">
+            <div class="input-group">
+                <label for="latexInput">LaTeX 입력 (Input)</label>
+                <textarea id="latexInput" placeholder="\frac{-b \pm \sqrt{b^2 - 4ac}}{2a}"></textarea>
+            </div>
+            <div class="input-group">
+                <label for="outputResult">변환 결과 (Output)</label>
+                <textarea id="outputResult" readonly placeholder="변환된 코드가 표시됩니다."></textarea>
+            </div>
+        </div>
+
+        <div class="controls">
+            <label for="targetFormat" style="font-weight: 600;">변환 포맷 선택:</label>
+            <select id="targetFormat">
+                <option value="hwp">아래아한글 (HWP 명령어)</option>
+                <option value="mathml">Word / 범용 수식 객체 (MathML)</option>
+                <option value="gdocs">구글 독스 (Docs 수식입력창 전용)</option>
+            </select>
+            <button class="btn-primary" id="convertBtn">변환 실행</button>
+        </div>
+
+        <div id="instructionBox" class="instruction"></div>
+
+        <button class="btn-success" id="copyBtn">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+            </svg>
+            클립보드에 스마트 복사하기
+        </button>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const latexInput = document.getElementById('latexInput');
+        const previewBox = document.getElementById('previewBox');
+        const targetFormat = document.getElementById('targetFormat');
+        const convertBtn = document.getElementById('convertBtn');
+        const outputResult = document.getElementById('outputResult');
+        const copyBtn = document.getElementById('copyBtn');
+        const instructionBox = document.getElementById('instructionBox');
+
+        let currentMathML = ""; // MathML 클립보드 복사를 위한 전역 저장소
+
+        // 1. 실시간 미리보기 (KaTeX)
+        latexInput.addEventListener('input', () => {
+            const latex = latexInput.value.trim();
+            if (!latex) {
+                previewBox.innerHTML = '<span style="color: #adb5bd; font-size: 1rem;">LaTeX 수식을 입력하면 렌더링됩니다.</span>';
+                return;
+            }
+            try {
+                katex.render(latex, previewBox, { throwOnError: false, displayMode: true });
+            } catch (e) {
+                previewBox.innerHTML = `<span style="color: #e03131; font-size: 1rem;">렌더링 오류: ${e.message}</span>`;
+            }
+        });
+
+        // 2. 변환 실행 버튼
+        convertBtn.addEventListener('click', () => {
+            const latex = latexInput.value.trim();
+            const format = targetFormat.value;
+
+            if (!latex) {
+                alert('LaTeX 수식을 입력하세요.');
+                return;
+            }
+
+            instructionBox.style.display = 'block';
+            currentMathML = ""; // 초기화
+
+            if (format === 'hwp') {
+                outputResult.value = convertToHWP(latex);
+                instructionBox.innerHTML = '<strong>[HWP 안내]</strong> 복사한 코드를 아래아한글에서 <code>Ctrl+N+M</code>을 눌러 수식 편집기를 열고 붙여넣으세요.';
+            } 
+            else if (format === 'mathml') {
+                try {
+                    // KaTeX를 이용하여 순수 MathML 태그만 추출
+                    currentMathML = katex.renderToString(latex, { output: 'mathml', throwOnError: false });
+                    outputResult.value = currentMathML;
+                    instructionBox.innerHTML = '<strong>[범용 수식 객체 안내]</strong> MS Word 등 수식 객체를 지원하는 프로그램에 붙여넣으세요. 스마트 복사 시 내부적으로 MathML 형식으로 클립보드에 저장됩니다.';
+                } catch (e) {
+                    outputResult.value = "MathML 변환 오류 발생";
+                }
+            }
+            else if (format === 'gdocs') {
+                // 구글 독스는 LaTeX를 그대로 붙여넣는 것이 최선 (수식창 한정)
+                outputResult.value = convertToGDocs(latex);
+                instructionBox.innerHTML = '<strong>[구글 독스 안내 (중요)]</strong> 독스 본문에는 수식으로 붙여넣어지지 않습니다. <strong>반드시 구글 독스 메뉴의 [삽입] -> [수식]을 클릭하여 파란색 테두리 상자가 나타나면 그 안에 붙여넣으세요.</strong>';
+            }
+        });
+
+        // 3. 스마트 클립보드 복사 (최신 API 적용)
+        copyBtn.addEventListener('click', async () => {
+            const textToCopy = outputResult.value;
+            if (!textToCopy) return;
+
+            const format = targetFormat.value;
+
+            // iframe 환경 제한으로 인해 navigator.clipboard 대신 document.execCommand를 사용합니다.
+            if (format === 'mathml' && currentMathML !== "") {
+                // MathML의 경우 HTML 객체 형태로 복사하여 워드 등에서 인식하도록 처리
+                const tempDiv = document.createElement('div');
+                tempDiv.innerHTML = currentMathML;
+                tempDiv.style.position = 'absolute';
+                tempDiv.style.left = '-9999px';
+                document.body.appendChild(tempDiv);
+
+                const selection = window.getSelection();
+                const range = document.createRange();
+                range.selectNodeContents(tempDiv);
+                selection.removeAllRanges();
+                selection.addRange(range);
+
+                try {
+                    document.execCommand('copy');
+                    alert('MathML 데이터가 클립보드에 기록되었습니다.\nMS Word 등에 붙여넣기 해보세요.');
+                } catch (e) {
+                    alert('복사에 실패했습니다.');
+                }
+
+                selection.removeAllRanges();
+                document.body.removeChild(tempDiv);
+            } else {
+                // HWP나 GDocs는 순수 텍스트로 기록
+                outputResult.select();
+                outputResult.setSelectionRange(0, 99999); // 모바일 대응
+                try {
+                    document.execCommand('copy');
+                    alert('복사 완료!');
+                } catch (e) {
+                    alert('복사에 실패했습니다. 직접 드래그하여 복사해주세요.');
+                }
+            }
+        });
+
+        // --- 변환 알고리즘 로직 ---
+        
+        // 스택 기반 HWP 변환 (이전 버전보다 안정적인 재귀 파싱)
+        function convertToHWP(latex) {
+            let text = latex;
+
+            // 중첩 괄호 처리를 위한 스택 기반 파서 함수 (\frac)
+            function processFrac(str) {
+                let index = str.indexOf('\\frac');
+                if (index === -1) return str;
+
+                let firstArg = extractBracketContent(str, index + 5);
+                if (!firstArg) return str.replace('\\frac', 'frac');
+
+                let secondArg = extractBracketContent(str, firstArg.endIdx + 1);
+                if (!secondArg) return str.substring(0, firstArg.endIdx + 1) + processFrac(str.substring(firstArg.endIdx + 1));
+
+                let parsedFirst = processFrac(firstArg.content);
+                let parsedSecond = processFrac(secondArg.content);
+
+                let before = str.substring(0, index);
+                let after = str.substring(secondArg.endIdx + 1);
+
+                return before + '{' + parsedFirst + '} over {' + parsedSecond + '}' + processFrac(after);
+            }
+
+            function extractBracketContent(str, startIdx) {
+                let start = -1;
+                let openCount = 0;
+                for (let i = startIdx; i < str.length; i++) {
+                    if (str[i] === ' ' || str[i] === '\n') continue;
+                    if (str[i] === '{') {
+                        if (openCount === 0) start = i;
+                        openCount++;
+                    } else if (str[i] === '}') {
+                        openCount--;
+                        if (openCount === 0 && start !== -1) {
+                            return { startIdx: start, endIdx: i, content: str.substring(start + 1, i) };
+                        }
+                    } else if (openCount === 0) {
+                        return { startIdx: i, endIdx: i, content: str[i] };
+                    }
+                }
+                return null;
+            }
+
+            text = processFrac(text);
+
+            // 기타 기호 치환
+            text = text.replace(/\\sqrt\{([^}]+)\}/g, 'sqrt{$1}');
+            const hwpSymbols = {
+                '\\times': 'times', '\\div': 'divide', '\\pm': 'pm', '\\mp': 'mp',
+                '\\alpha': 'alpha', '\\beta': 'beta', '\\gamma': 'gamma', '\\delta': 'delta',
+                '\\theta': 'theta', '\\pi': 'pi', '\\sigma': 'sigma', '\\omega': 'omega',
+                '\\Delta': 'Delta', '\\infty': 'inf', '\\rightarrow': '->', '\\leftarrow': '<-',
+                '\\leq': '<=', '\\geq': '>=', '\\neq': '!='
+            };
+            for (let key in hwpSymbols) {
+                text = text.replace(new RegExp(key.replace(/\\/g, '\\\\'), 'g'), hwpSymbols[key]);
+            }
+            text = text.replace(/\\left/g, '');
+            text = text.replace(/\\right/g, '');
+
+            return text.trim();
+        }
+
+        function convertToGDocs(latex) {
+            // 구글 독스 수식 편집기는 LaTeX 포맷을 비교적 잘 수용함. 
+            // 단, 불필요한 공백과 줄바꿈은 오류를 유발하므로 제거
+            let text = latex;
+            text = text.replace(/\n/g, ' '); 
+            text = text.replace(/\s+/g, ' '); 
+            return text.trim();
+        }
+    });
+</script>
+
+</body>
+</html>
